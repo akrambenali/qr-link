@@ -13,11 +13,47 @@
       <h1>QR Boutique</h1>
       <p>Créez un QR code à imprimer qui ouvre la page de votre boutique : logo, réseaux sociaux et boutique en ligne.</p>
     </div>
+    <div class="user-box db-only" id="userBox" hidden>
+      <span id="userEmail"></span>
+      <button type="button" class="btn small" id="logoutBtn">Déconnexion</button>
+    </div>
   </header>
 
-  <div class="layout">
+  <!-- ============ Connexion (mode base de données) ============ -->
+  <section class="panel auth-panel" id="authPanel" hidden>
+    <h2>Connexion</h2>
+    <p class="hint">Connectez-vous pour gérer vos boutiques et leurs QR codes.</p>
+    <form id="loginForm">
+      <label class="field">E-mail
+        <input type="email" id="loginEmail" autocomplete="username" required>
+      </label>
+      <label class="field">Mot de passe
+        <input type="password" id="loginPassword" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="btn primary" style="width:100%" id="loginBtn">Se connecter</button>
+      <button type="button" class="btn small" style="margin-top:10px" id="forgotBtn">Mot de passe oublié ?</button>
+    </form>
+    <form id="newPwdForm" hidden>
+      <label class="field">Nouveau mot de passe
+        <input type="password" id="newPassword" autocomplete="new-password" minlength="8" required>
+      </label>
+      <button type="submit" class="btn primary" style="width:100%">Enregistrer le mot de passe</button>
+    </form>
+    <div id="authMsg"></div>
+  </section>
+
+  <div class="layout" id="appMain">
     <!-- ============ Formulaire ============ -->
     <form id="form" autocomplete="off" onsubmit="return false">
+      <section class="panel">
+        <h2>Mes boutiques</h2>
+        <ul class="saved-list" id="savedList"></ul>
+        <div class="btn-row">
+          <button type="button" class="btn" id="newBtn">＋ Nouvelle boutique</button>
+        </div>
+        <p class="hint local-only" style="color:var(--muted);font-size:.8rem">Enregistré uniquement dans ce navigateur. Configurez Supabase (voir README) pour une vraie base de données.</p>
+      </section>
+
       <section class="panel">
         <h2>1. La boutique</h2>
         <label class="field">Nom de la boutique *
@@ -35,13 +71,14 @@
             <div style="flex:1">
               <input type="file" id="logoFile" accept="image/*">
               <div class="btn-row" style="margin-top:6px">
-                <button type="button" class="btn small" id="logoDl">⬇ Logo pour le site</button>
+                <button type="button" class="btn small local-only" id="logoDl">⬇ Logo pour le site</button>
                 <button type="button" class="btn small danger" id="logoClear">Retirer le logo</button>
               </div>
             </div>
           </div>
           <label class="field" style="margin-top:10px">Logo affiché sur la page boutique
-            <span class="hint">Chemin du logo sur le site (ex. <code>logos/ma-boutique.webp</code> : téléchargez-le avec « Logo pour le site » puis ajoutez-le dans le dossier <code>logos/</code>), ou adresse complète d'une image en ligne.</span>
+            <span class="hint db-only">Le logo importé est envoyé automatiquement en ligne à l'enregistrement. Vous pouvez aussi coller l'adresse d'une image déjà en ligne.</span>
+            <span class="hint local-only">Chemin du logo sur le site (ex. <code>logos/ma-boutique.webp</code> : téléchargez-le avec « Logo pour le site » puis ajoutez-le dans le dossier <code>logos/</code>), ou adresse complète d'une image en ligne.</span>
             <input type="text" name="logoUrl" placeholder="logos/ma-boutique.webp ou https://…/logo.png">
           </label>
         </div>
@@ -82,7 +119,7 @@
             <span class="hint">Le lien du QR code pointe vers cette page. Elle est remplie automatiquement quand le site est en ligne (ex. GitHub Pages).</span>
             <input type="url" name="base" id="baseUrl" placeholder="https://monsite.github.io/qr-link/shop.html">
           </label>
-          <label class="field"><input type="checkbox" id="embedLogo"> Intégrer le logo importé directement dans le lien
+          <label class="field local-only"><input type="checkbox" id="embedLogo"> Intégrer le logo importé directement dans le lien
             <span class="hint">Pratique si vous ne pouvez pas héberger le logo, mais le QR code devient beaucoup plus dense (à imprimer en 6 cm minimum).</span>
           </label>
           <label class="field"><input type="checkbox" id="logoInQr" checked> Afficher le logo au centre du QR code</label>
@@ -92,15 +129,11 @@
         </details>
       </section>
 
-      <section class="panel">
-        <h2>Mes boutiques enregistrées</h2>
-        <div class="btn-row" style="margin-top:0">
-          <button type="button" class="btn primary" id="saveBtn">💾 Enregistrer cette boutique</button>
-          <button type="button" class="btn" id="newBtn">＋ Nouvelle boutique</button>
-        </div>
-        <ul class="saved-list" id="savedList" style="margin-top:10px"></ul>
-        <p class="hint" style="color:var(--muted);font-size:.8rem">Enregistré uniquement dans ce navigateur.</p>
-      </section>
+      <div class="save-bar">
+        <label class="db-only active-toggle"><input type="checkbox" id="activeChk" checked> Page active</label>
+        <span id="saveStatus" class="save-status"></span>
+        <button type="button" class="btn primary" id="saveBtn">💾 Enregistrer</button>
+      </div>
     </form>
 
     <!-- ============ Résultat ============ -->
@@ -153,6 +186,9 @@
   <div id="print-area"></div>
 
   <script src="vendor/qrcode.js"></script>
+  <script src="vendor/supabase.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/db.js"></script>
   <script src="js/icons.js"></script>
   <script src="js/common.js"></script>
   <script src="js/app.js"></script>

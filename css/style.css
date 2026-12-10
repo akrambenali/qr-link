@@ -123,6 +123,27 @@ details summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 .preview-wrap { background: var(--bg); border-radius: 14px; padding: 16px 10px; max-height: 640px; overflow: auto; }
 .preview-wrap .shop-card { transform-origin: top center; }
 
+/* ---------- Modes / connexion / enregistrement ---------- */
+body.db-mode .local-only { display: none !important; }
+body:not(.db-mode) .db-only { display: none !important; }
+[hidden] { display: none !important; }
+.user-box { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: .9rem; color: var(--muted); }
+.auth-panel { max-width: 420px; margin: 40px auto; }
+.auth-panel .hint { color: var(--muted); font-size: .9rem; margin-top: -6px; }
+.save-bar {
+  position: sticky; bottom: 0; z-index: 5;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  background: var(--panel); border-radius: 16px; padding: 12px 16px;
+  box-shadow: 0 -2px 16px rgba(0,0,0,.08); margin-bottom: 20px;
+}
+.save-bar .btn { margin-left: auto; }
+.save-status { font-size: .85rem; color: var(--muted); }
+.save-status.dirty { color: #a15c00; }
+.active-toggle { font-size: .9rem; font-weight: 500; }
+.saved-list li.selected .name { color: var(--accent); }
+.saved-list .meta { font-size: .78rem; color: var(--muted); font-weight: 400; display: block; }
+.badge-off { font-size: .7rem; background: #eee; color: #666; border-radius: 6px; padding: 1px 6px; margin-left: 6px; }
+
 /* ---------- Impression ---------- */
 #print-area { display: none; }
 @media print {

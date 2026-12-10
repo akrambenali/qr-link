@@ -12,6 +12,14 @@
   let logoImg = null;  // HTMLImageElement prêt à dessiner (ou null)
   let current = { link: '', qr: null, ecl: '' };
 
+  // Mode base de données (Supabase) si js/config.js est rempli, sinon mode autonome (données dans le lien)
+  const db = window.ShopDB && window.ShopDB.enabled ? window.ShopDB : null;
+  let user = null;        // utilisateur connecté (mode base de données)
+  let currentId = null;   // id de la boutique ouverte (mode base de données)
+  let logoPending = false; // un logo importé doit être envoyé dans Supabase à l'enregistrement
+  let dirty = false;      // modifications non enregistrées
+  if (db) document.body.classList.add('db-mode');
+
   // ---------- Champs des réseaux sociaux ----------
   const grid = $('socialGrid');
   NETWORKS.forEach(net => {
@@ -56,7 +64,9 @@
   // ---------- Gestion du logo ----------
   // Un chemin du type "logos/xxx.webp" est gardé tel quel (relatif à la page boutique) ; sinon on en fait une URL.
   function logoRef(value) {
-    value = value.trim().replace(/^\.?\//, '');
+    value = value.trim();
+    if (/^(https?:|data:image\/)/i.test(value)) return value;
+    value = value.replace(/^\.?\//, '');
     const isPath = /^[\w][\w\-./]*\.(png|jpe?g|webp|gif|svg)$/i.test(value) && !/^[\w-]+(\.[\w-]+)*\.[a-z]{2,}\//i.test(value);
     return isPath ? value : normalizeUrl(value);
   }
@@ -112,7 +122,8 @@
       logoFull = squareDataUrl(img, 512, 'image/png');
       logoSmall = smallestLogo(img);
       logoImg = await loadImage(logoFull);
-      if (!form.elements.logoUrl.value.trim()) form.elements.logoUrl.value = 'logos/' + slug() + '.webp';
+      if (db) { logoPending = true; form.elements.logoUrl.value = ''; markDirty(); }
+      else if (!form.elements.logoUrl.value.trim()) form.elements.logoUrl.value = 'logos/' + slug() + '.webp';
     } catch (e) {
       alert("Impossible de lire cette image.");
     }
@@ -121,6 +132,7 @@
 
   // Sans image importée, on essaie de charger le logo en ligne pour le centre du QR code
   async function setLogoFromUrl(url) {
+    if (db && url.trim()) { logoFull = ''; logoSmall = ''; logoPending = false; $('logoFile').value = ''; }
     if (logoFull) { update(); return; }
     logoImg = null;
     const abs = url.trim() ? logoAbsolute(url) : '';
@@ -141,7 +153,7 @@
     download(url, name);
   });
   $('logoClear').addEventListener('click', () => {
-    logoFull = ''; logoSmall = ''; logoImg = null;
+    logoFull = ''; logoSmall = ''; logoImg = null; logoPending = false; markDirty();
     $('logoFile').value = ''; form.elements.logoUrl.value = '';
     update();
   });
@@ -267,14 +279,24 @@
     }
     if (!data.n) msgs.push('<div class="notice warn">Saisissez au moins le nom de la boutique.</div>');
 
-    const token = await encodeShop(data);
-    if (id !== updateId) return; // une saisie plus récente est en cours
+    let link;
+    if (db) {
+      // Lien court et définitif : les infos peuvent être modifiées après impression
+      link = currentId ? (base || 'shop.html') + '?id=' + currentId : '';
+    } else {
+      const token = await encodeShop(data);
+      if (id !== updateId) return; // une saisie plus récente est en cours
+      link = (base || 'shop.html') + '#' + token;
+    }
 
-    const link = (base || 'shop.html') + '#' + token;
     const withLogo = $('logoInQr').checked && !!logoImg;
-    const made = makeQr(link, withLogo);
+    const made = link ? makeQr(link, withLogo) : null;
     current.link = link;
-    if (!made) {
+    if (!link) {
+      current.qr = null;
+      msgs.push('<div class="notice warn">Cliquez sur <b>« 💾 Enregistrer »</b> pour créer la boutique et obtenir son QR code. Ce QR code ne changera plus : vous pourrez modifier les informations même après l\'impression.</div>');
+      $('qrMeta').textContent = '';
+    } else if (!made) {
       current.qr = null;
       msgs.push('<div class="notice err">Trop d\'informations pour un QR code. Décochez « Intégrer le logo importé directement dans le lien » ou raccourcissez la description.</div>');
     } else {
@@ -296,16 +318,19 @@
       const col = $('qrColor').value;
       const lum = parseInt(col.slice(1, 3), 16) * 0.299 + parseInt(col.slice(3, 5), 16) * 0.587 + parseInt(col.slice(5, 7), 16) * 0.114;
       if (lum > 140) msgs.push('<div class="notice warn">La couleur du QR code est trop claire : certains téléphones ne pourront pas le lire.</div>');
+      if (db && dirty) msgs.push('<div class="notice warn">Modifications non enregistrées : la page scannée affiche encore l\'ancienne version.</div>');
       $('qrMeta').textContent = 'Lien : ' + link.length + ' caractères · QR ' + n + '×' + n + ' · correction ' + made.ecl +
         ' · impression : ' + current.minCm + ' cm minimum';
     }
     drawQr(canvas, 600);
     notice.innerHTML = msgs.join('');
-    $('openLink').href = base ? link : '#';
+    $('openLink').href = base && link ? link : '#';
   }
 
   let timer;
   form.addEventListener('input', e => {
+    if (e.target.id !== 'logoFile' && e.target.id !== 'baseUrl' && e.target.id !== 'qrColor' &&
+        e.target.id !== 'logoInQr' && e.target.id !== 'embedLogo') markDirty();
     if (e.target.id === 'logoFile' || e.target.name === 'logoUrl') return;
     clearTimeout(timer); timer = setTimeout(update, 200);
   });
@@ -323,7 +348,7 @@
     document.body.appendChild(a); a.click(); a.remove();
   }
   function ready() {
-    if (!current.qr) { alert('Le QR code n\'a pas pu être généré.'); return false; }
+    if (!current.qr) { alert(db && !currentId ? 'Enregistrez d\'abord la boutique.' : 'Le QR code n\'a pas pu être généré.'); return false; }
     if (!baseInput.value.trim()) { alert('Renseignez d\'abord l\'adresse de la page boutique (Réglages avancés).'); return false; }
     return true;
   }
@@ -365,27 +390,22 @@
     if (first.complete) go(); else first.onload = go;
   });
 
-  // ---------- Boutiques enregistrées (localStorage) ----------
-  function getSaved() {
-    try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; } catch (e) { return []; }
+  // ---------- Enregistrement : état ----------
+  function markDirty() {
+    dirty = true;
+    const st = $('saveStatus');
+    st.textContent = 'Modifications non enregistrées';
+    st.className = 'save-status dirty';
   }
-  function setSaved(list) {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); return true; }
-    catch (e) { alert('Espace de stockage du navigateur plein : supprimez des boutiques enregistrées.'); return false; }
+  function markSaved(text) {
+    dirty = false;
+    const st = $('saveStatus');
+    st.textContent = text || '';
+    st.className = 'save-status';
   }
-  function snapshot() {
-    const f = form.elements, s = {};
-    Array.from(f).forEach(el => { if (el.name && el.type !== 'file') s[el.name] = el.value; });
-    s._embedLogo = $('embedLogo').checked;
-    s._logoInQr = $('logoInQr').checked;
-    s._qrColor = $('qrColor').value;
-    if (logoFull) {
-      // version 256px pour ne pas saturer le stockage
-      s._logo = logoImg ? squareDataUrl(logoImg, 256, 'image/png') : logoFull;
-      s._logoSmall = logoSmall;
-    }
-    return s;
-  }
+  window.addEventListener('beforeunload', e => { if (dirty && db) { e.preventDefault(); e.returnValue = ''; } });
+
+  // Remplit le formulaire à partir d'un instantané { nom_du_champ: valeur, _options… }
   async function restore(s) {
     const f = form.elements;
     Array.from(f).forEach(el => {
@@ -394,47 +414,248 @@
     $('embedLogo').checked = !!s._embedLogo;
     $('logoInQr').checked = s._logoInQr !== false;
     $('qrColor').value = s._qrColor || '#000000';
+    $('activeChk').checked = s._active !== false;
     $('logoFile').value = '';
-    logoFull = s._logo || ''; logoSmall = s._logoSmall || ''; logoImg = null;
+    logoFull = s._logo || ''; logoSmall = s._logoSmall || ''; logoImg = null; logoPending = false;
     if (logoFull) logoImg = await loadImage(logoFull).catch(() => null);
     else if (s.logoUrl) logoImg = await loadImage(logoAbsolute(s.logoUrl), true).catch(() => null);
+    markSaved();
     update();
   }
+
+  // ---------- Mode autonome : boutiques dans le navigateur (localStorage) ----------
+  const local = {
+    get() { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; } catch (e) { return []; } },
+    set(list) {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); return true; }
+      catch (e) { alert('Espace de stockage du navigateur plein : supprimez des boutiques enregistrées.'); return false; }
+    },
+    snapshot() {
+      const f = form.elements, s = {};
+      Array.from(f).forEach(el => { if (el.name && el.type !== 'file') s[el.name] = el.value; });
+      s._embedLogo = $('embedLogo').checked;
+      s._logoInQr = $('logoInQr').checked;
+      s._qrColor = $('qrColor').value;
+      if (logoFull) {
+        s._logo = logoImg ? squareDataUrl(logoImg, 256, 'image/png') : logoFull; // 256px pour ne pas saturer le stockage
+        s._logoSmall = logoSmall;
+      }
+      return s;
+    },
+  };
+
+  // ---------- Mode base de données : boutiques dans Supabase ----------
+  let dbShops = [];
+
+  function rowToSnapshot(row) {
+    const s = { n: row.name, d: row.description || '', logoUrl: row.logo_url || '', s: row.shop_url || '',
+      c: row.color || '#4f46e5', p: row.phone || '', a: row.address || '', _active: row.active };
+    NETWORKS.forEach(net => { s['r_' + net.key] = (row.socials || {})[net.key] || ''; });
+    return s;
+  }
+
+  function formToRow() {
+    const f = form.elements, v = name => (f[name].value || '').trim();
+    const socials = {};
+    NETWORKS.forEach(net => { const x = v('r_' + net.key); if (x) socials[net.key] = x; });
+    const logo = v('logoUrl');
+    return {
+      name: v('n'),
+      description: v('d') || null,
+      logo_url: logo ? logoAbsolute(logo) : null,
+      shop_url: v('s') || null,
+      color: /^#[0-9a-f]{6}$/i.test(v('c')) ? v('c') : '#4f46e5',
+      phone: v('p') || null,
+      address: v('a') || null,
+      socials,
+      active: $('activeChk').checked,
+    };
+  }
+
+  function canvasBlob(img, size) {
+    return new Promise(res => {
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const s = Math.min(img.naturalWidth, img.naturalHeight);
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
+      c.toBlob(b => b && b.type === 'image/webp' ? res(b) : c.toBlob(res, 'image/png'), 'image/webp', 0.88);
+    });
+  }
+
+  async function dbRefresh() {
+    try { dbShops = await db.list(); }
+    catch (e) { alert('Impossible de charger les boutiques : ' + e.message); dbShops = []; }
+    renderSaved();
+  }
+
+  async function dbOpen(id) {
+    if (dirty && !confirm('Abandonner les modifications non enregistrées ?')) return;
+    const row = dbShops.find(r => r.id === id);
+    if (!row) return;
+    currentId = row.id;
+    await restore(rowToSnapshot(row));
+    markSaved(savedText(row));
+    renderSaved();
+  }
+
+  function savedText(row) {
+    return 'Enregistré · ' + row.scan_count + ' scan' + (row.scan_count > 1 ? 's' : '');
+  }
+
+  async function dbSave() {
+    const row = formToRow();
+    if (!row.name) { alert('Donnez un nom à la boutique avant de l\'enregistrer.'); return; }
+    const btn = $('saveBtn');
+    btn.disabled = true; btn.textContent = 'Enregistrement…';
+    try {
+      const previous = dbShops.find(r => r.id === currentId);
+      if (logoPending && logoImg) {
+        row.logo_url = await db.uploadLogo(await canvasBlob(logoImg, 512), user.id);
+      }
+      const saved = await db.save(currentId, row);
+      // L'ancien logo n'est plus utilisé : on le supprime du stockage
+      if (previous && previous.logo_url && previous.logo_url !== saved.logo_url) db.removeLogo(previous.logo_url);
+      logoPending = false;
+      currentId = saved.id;
+      form.elements.logoUrl.value = saved.logo_url || '';
+      await dbRefresh();
+      markSaved(savedText(saved));
+      update();
+    } catch (e) {
+      alert('Échec de l\'enregistrement : ' + e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = '💾 Enregistrer';
+    }
+  }
+
+  async function dbDelete(id) {
+    const row = dbShops.find(r => r.id === id);
+    if (!row || !confirm('Supprimer définitivement « ' + row.name + ' » ?\nSes QR codes déjà imprimés ne fonctionneront plus.')) return;
+    try {
+      await db.remove(id);
+      if (row.logo_url) db.removeLogo(row.logo_url);
+      if (currentId === id) { currentId = null; await restore({}); }
+      await dbRefresh();
+    } catch (e) { alert('Suppression impossible : ' + e.message); }
+  }
+
+  // ---------- Liste des boutiques (les deux modes) ----------
   function renderSaved() {
-    const list = getSaved();
     const ul = $('savedList');
-    ul.innerHTML = list.length ? '' : '<li style="color:var(--muted)">Aucune boutique enregistrée.</li>';
-    list.forEach((item, i) => {
+    const items = db
+      ? dbShops.map(r => ({ key: r.id, name: r.name, off: !r.active, meta: r.scan_count + ' scan' + (r.scan_count > 1 ? 's' : '') + ' · ' + r.id }))
+      : local.get().map((x, i) => ({ key: String(i), name: x.n }));
+    ul.innerHTML = items.length ? '' : '<li style="color:var(--muted)">Aucune boutique enregistrée.</li>';
+    items.forEach(item => {
       const li = document.createElement('li');
-      li.innerHTML = '<span class="name">' + escapeHtml(item.n || 'Sans nom') + '</span>' +
-        '<button type="button" class="btn small" data-load="' + i + '">Ouvrir</button>' +
-        '<button type="button" class="btn small danger" data-del="' + i + '">Supprimer</button>';
+      if (db && item.key === currentId) li.className = 'selected';
+      li.innerHTML = '<span class="name">' + escapeHtml(item.name || 'Sans nom') +
+        (item.off ? '<span class="badge-off">désactivée</span>' : '') +
+        (item.meta ? '<span class="meta">' + escapeHtml(item.meta) + '</span>' : '') + '</span>' +
+        '<button type="button" class="btn small" data-load="' + escapeHtml(item.key) + '">Ouvrir</button>' +
+        '<button type="button" class="btn small danger" data-del="' + escapeHtml(item.key) + '">Supprimer</button>';
       ul.appendChild(li);
     });
   }
+
   $('savedList').addEventListener('click', e => {
-    const list = getSaved();
     const load = e.target.getAttribute('data-load');
     const del = e.target.getAttribute('data-del');
+    if (db) {
+      if (load != null) dbOpen(load);
+      if (del != null) dbDelete(del);
+      return;
+    }
+    const list = local.get();
     if (load != null) restore(list[+load]);
     if (del != null && confirm('Supprimer « ' + (list[+del].n || 'Sans nom') + ' » ?')) {
-      list.splice(+del, 1); setSaved(list); renderSaved();
+      list.splice(+del, 1); local.set(list); renderSaved();
     }
   });
+
   $('saveBtn').addEventListener('click', () => {
-    const s = snapshot();
+    if (db) return dbSave();
+    const s = local.snapshot();
     if (!s.n) { alert('Donnez un nom à la boutique avant de l\'enregistrer.'); return; }
-    const list = getSaved();
+    const list = local.get();
     const i = list.findIndex(x => x.n === s.n);
     if (i >= 0) list[i] = s; else list.push(s);
-    if (setSaved(list)) {
-      renderSaved();
-      $('saveBtn').textContent = '✓ Enregistré';
-      setTimeout(() => { $('saveBtn').textContent = '💾 Enregistrer cette boutique'; }, 1500);
-    }
+    if (local.set(list)) { renderSaved(); markSaved('✓ Enregistré dans ce navigateur'); }
   });
-  $('newBtn').addEventListener('click', () => restore({}));
 
-  renderSaved();
+  $('newBtn').addEventListener('click', async () => {
+    if (dirty && db && !confirm('Abandonner les modifications non enregistrées ?')) return;
+    currentId = null;
+    await restore({});
+    renderSaved();
+  });
+  $('activeChk').addEventListener('change', markDirty);
+
+  // ---------- Connexion (mode base de données) ----------
+  function authMsg(html, kind) { $('authMsg').innerHTML = html ? '<div class="notice ' + (kind || 'err') + '">' + html + '</div>' : ''; }
+
+  function showApp(u) {
+    user = u;
+    $('authPanel').hidden = !!u;
+    $('appMain').hidden = !u;
+    $('userBox').hidden = !u;
+    $('userEmail').textContent = u ? u.email : '';
+  }
+
+  let recovering = false;
+  async function initDb() {
+    // Lien reçu par e-mail pour réinitialiser le mot de passe
+    recovering = /type=recovery/.test(location.hash);
+    function apply(u) {
+      const changed = (u && u.id) !== (user && user.id);
+      showApp(u);
+      if (u && changed) dbRefresh();
+    }
+    // (setTimeout : Supabase déconseille d'appeler l'API directement dans ce callback)
+    db.onAuthChange(u => setTimeout(() => { if (!(recovering && u)) apply(u); }, 0));
+    const u = await db.getUser();
+    if (recovering && u) {
+      showApp(null);
+      $('loginForm').hidden = true; $('newPwdForm').hidden = false;
+      authMsg('Choisissez un nouveau mot de passe.', 'ok');
+      return;
+    }
+    apply(u);
+  }
+
+  $('loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    authMsg('');
+    $('loginBtn').disabled = true;
+    try { await db.signIn($('loginEmail').value.trim(), $('loginPassword').value); }
+    catch (err) { authMsg(/invalid/i.test(err.message) ? 'E-mail ou mot de passe incorrect.' : escapeHtml(err.message)); }
+    finally { $('loginBtn').disabled = false; }
+  });
+  $('forgotBtn').addEventListener('click', async () => {
+    const email = $('loginEmail').value.trim();
+    if (!email) { authMsg('Saisissez d\'abord votre e-mail.'); return; }
+    try { await db.resetPassword(email); authMsg('Un e-mail de réinitialisation a été envoyé à ' + escapeHtml(email) + '.', 'ok'); }
+    catch (err) { authMsg(escapeHtml(err.message)); }
+  });
+  $('newPwdForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      await db.updatePassword($('newPassword').value);
+      history.replaceState(null, '', location.pathname + location.search);
+      $('newPwdForm').hidden = true; $('loginForm').hidden = false;
+      authMsg('');
+      recovering = false;
+      const u = await db.getUser(); showApp(u); if (u) dbRefresh();
+    } catch (err) { authMsg(escapeHtml(err.message)); }
+  });
+  $('logoutBtn').addEventListener('click', async () => {
+    if (dirty && !confirm('Abandonner les modifications non enregistrées ?')) return;
+    await db.signOut();
+    currentId = null; dbShops = []; await restore({}); showApp(null);
+  });
+
+  if (db) { $('appMain').hidden = true; initDb(); } else { renderSaved(); }
   update();
 })();

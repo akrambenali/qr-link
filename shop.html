@@ -11,18 +11,18 @@
     <p style="text-align:center;color:#888">Chargement…</p>
   </main>
 
+  <script src="vendor/supabase.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/db.js"></script>
   <script src="js/icons.js"></script>
   <script src="js/common.js"></script>
   <script>
     (async function () {
       const root = document.getElementById('shop');
-      const token = location.hash.slice(1) || new URLSearchParams(location.search).get('d') || '';
-      if (!token) {
-        root.innerHTML = '<div class="shop-error"><h2>Aucune boutique</h2><p>Ce lien ne contient pas de données de boutique. Créez votre QR code depuis le <a href="index.html">générateur</a>.</p></div>';
-        return;
-      }
-      try {
-        const data = await decodeShop(token);
+      const showError = (title, text) => {
+        root.innerHTML = '<div class="shop-error"><h2>' + title + '</h2><p>' + text + '</p></div>';
+      };
+      const show = data => {
         document.title = data.n || 'Boutique';
         if (data.c) {
           const m = document.createElement('meta');
@@ -30,8 +30,32 @@
           document.head.appendChild(m);
         }
         root.innerHTML = renderShopCard(data);
+      };
+
+      // 1) Lien court : shop.html?id=xxxxxxxx  → données dans Supabase
+      const id = new URLSearchParams(location.search).get('id');
+      if (id) {
+        if (!ShopDB.enabled) return showError('Configuration manquante', 'La base de données n\'est pas configurée sur ce site.');
+        try {
+          const row = await ShopDB.get(id);
+          if (!row || !row.active) return showError('Boutique indisponible', 'Cette boutique n\'existe pas ou n\'est plus active.');
+          show(ShopDB.rowToData(row));
+          // Compte un scan par visiteur et par session
+          const key = 'scan.' + id;
+          if (!sessionStorage.getItem(key)) { sessionStorage.setItem(key, '1'); ShopDB.recordScan(id); }
+        } catch (e) {
+          showError('Connexion impossible', 'Vérifiez votre connexion Internet puis réessayez.');
+        }
+        return;
+      }
+
+      // 2) Lien autonome : données compressées après le # (mode sans base de données)
+      const token = location.hash.slice(1) || new URLSearchParams(location.search).get('d') || '';
+      if (!token) return showError('Aucune boutique', 'Ce lien ne contient pas de boutique. Créez votre QR code depuis le <a href="index.html">générateur</a>.');
+      try {
+        show(await decodeShop(token));
       } catch (e) {
-        root.innerHTML = '<div class="shop-error"><h2>Lien invalide</h2><p>Le QR code semble abîmé ou incomplet. Essayez de le scanner à nouveau.</p></div>';
+        showError('Lien invalide', 'Le QR code semble abîmé ou incomplet. Essayez de le scanner à nouveau.');
       }
     })();
   </script>
