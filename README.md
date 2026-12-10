@@ -28,6 +28,7 @@ Quand un client scanne le QR code, il arrive sur une page qui affiche :
 | `js/config.js` | **Vos paramètres Supabase** (URL + clé publique) |
 | `js/db.js` | Accès à Supabase (boutiques, logos, connexion) |
 | `js/common.js` | Code partagé (réseaux sociaux, encodage du lien, rendu de la page) |
+| `vercel.json`, `scripts/build.mjs` | Déploiement Vercel (copie le site dans `dist/` et crée la configuration Supabase) |
 | `supabase/schema.sql` | Tables, règles de sécurité et stockage à créer dans Supabase |
 | `logos/` | Logos des boutiques (mode autonome uniquement) |
 | `vendor/` | Bibliothèques : QR code (Kazuhiko Arase, MIT), supabase-js (MIT) |
@@ -44,9 +45,10 @@ Quand un client scanne le QR code, il arrive sur une page qui affiche :
    cochez « Auto Confirm User »). Créez un compte par personne qui gère des boutiques :
    chacun ne voit et ne modifie que ses propres boutiques.
 5. **Adresse du site** : *Authentication → URL Configuration* → mettez l'adresse du générateur
-   (ex. `https://<utilisateur>.github.io/qr-link/`) dans *Site URL* (utile pour « Mot de passe oublié »).
+   (ex. `https://qr-boutique.vercel.app`) dans *Site URL* (utile pour « Mot de passe oublié »).
 6. **Relier l'application** : *Project Settings → API* (ou *Data API / API Keys*), copiez
-   l'**URL du projet** et la clé **anon / publishable** dans `js/config.js` :
+   l'**URL du projet** et la clé **anon / publishable** dans les variables d'environnement Vercel
+   (voir plus bas), ou directement dans `js/config.js` :
 
    ```js
    window.QR_CONFIG = {
@@ -64,15 +66,35 @@ Sécurité mise en place par `schema.sql` :
 - le compteur de scans ne peut qu'augmenter de 1, via la fonction `record_scan` ;
 - chaque utilisateur ne peut envoyer des logos que dans son propre dossier (2 Mo maximum, images uniquement).
 
-## Mise en ligne (gratuit, GitHub Pages)
+## Mise en ligne sur Vercel (gratuit)
 
-1. Sur GitHub : **Settings → Pages → Source : Deploy from a branch**, choisissez la branche et le dossier `/ (root)`.
-2. Le site est publié à `https://<utilisateur>.github.io/qr-link/`.
-3. Ouvrez le générateur à cette adresse : le lien de la page boutique est rempli automatiquement.
+1. Créez un compte sur [vercel.com](https://vercel.com) avec **« Continue with GitHub »**.
+2. **Add New… → Project**, puis **Import** du dépôt `qr-link`
+   (si le dépôt n'apparaît pas : *Adjust GitHub App Permissions* et autorisez-le).
+3. Sur l'écran de configuration, ne changez rien à *Framework Preset*, *Build Command* et *Output Directory* :
+   tout est déjà réglé dans `vercel.json`.
+4. Ouvrez **Environment Variables** et ajoutez :
 
-> ⚠️ Le QR code pointe vers l'adresse de `shop.html`. Créez les QR codes **depuis le site en ligne**
-> (ou indiquez l'adresse dans « Réglages avancés »), sinon ils ne fonctionneront pas sur les téléphones.
-> Si vous changez un jour d'adresse de site, les QR codes déjà imprimés ne fonctionneront plus.
+   | Nom | Valeur |
+   |---|---|
+   | `SUPABASE_URL` | l'URL du projet, ex. `https://abcdefghijkl.supabase.co` |
+   | `SUPABASE_ANON_KEY` | la clé **anon / publishable** (jamais la clé `service_role` / `secret` : le build la refuse) |
+
+   (Vous pouvez aussi laisser ces variables vides et remplir `js/config.js` à la place.)
+5. Cliquez **Deploy**. Le site est en ligne à une adresse du type `https://qr-link-xxxx.vercel.app`.
+6. Dans Supabase, *Authentication → URL Configuration* : mettez cette adresse dans **Site URL**
+   (nécessaire pour « Mot de passe oublié »).
+7. Ouvrez le site, connectez-vous et créez vos boutiques.
+
+Ensuite, chaque `git push` sur la branche de production redéploie le site automatiquement.
+Si vous modifiez les variables d'environnement, relancez un déploiement (*Deployments → ⋯ → Redeploy*).
+
+> ⚠️ Les QR codes pointent vers l'adresse du site. **Choisissez l'adresse définitive avant d'imprimer** :
+> renommez le projet dans *Settings → General* pour une adresse `nom-choisi.vercel.app`, ou reliez votre
+> propre nom de domaine dans *Settings → Domains*. Si l'adresse change après impression, les QR codes ne
+> fonctionneront plus.
+
+Autre possibilité : GitHub Pages (*Settings → Pages* du dépôt). Dans ce cas, remplissez `js/config.js`.
 
 ## Utilisation
 
