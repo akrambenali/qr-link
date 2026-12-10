@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QR Boutique — Générateur de QR codes pour boutiques</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div style="font-size:28px">▦</div>
+    <div>
+      <h1>QR Boutique</h1>
+      <p>Créez un QR code à imprimer qui ouvre la page de votre boutique : logo, réseaux sociaux et boutique en ligne.</p>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- ============ Formulaire ============ -->
+    <form id="form" autocomplete="off" onsubmit="return false">
+      <section class="panel">
+        <h2>1. La boutique</h2>
+        <label class="field">Nom de la boutique *
+          <input type="text" name="n" maxlength="60" placeholder="Ex. : Atelier Yasmine" required>
+        </label>
+        <label class="field">Description courte
+          <span class="hint">Une phrase qui s'affiche sous le nom (facultatif).</span>
+          <textarea name="d" maxlength="160" placeholder="Prêt-à-porter femme · Livraison 58 wilayas"></textarea>
+        </label>
+
+        <div class="field">Logo
+          <span class="hint">Importez l'image du logo : elle apparaît au centre du QR code et sur l'aperçu.</span>
+          <div class="logo-row" style="margin-top:6px">
+            <div class="logo-preview" id="logoPreview"></div>
+            <div style="flex:1">
+              <input type="file" id="logoFile" accept="image/*">
+              <div class="btn-row" style="margin-top:6px">
+                <button type="button" class="btn small" id="logoDl">⬇ Logo pour le site</button>
+                <button type="button" class="btn small danger" id="logoClear">Retirer le logo</button>
+              </div>
+            </div>
+          </div>
+          <label class="field" style="margin-top:10px">Logo affiché sur la page boutique
+            <span class="hint">Chemin du logo sur le site (ex. <code>logos/ma-boutique.webp</code> : téléchargez-le avec « Logo pour le site » puis ajoutez-le dans le dossier <code>logos/</code>), ou adresse complète d'une image en ligne.</span>
+            <input type="text" name="logoUrl" placeholder="logos/ma-boutique.webp ou https://…/logo.png">
+          </label>
+        </div>
+
+        <div class="row">
+          <label class="field">Couleur de la boutique
+            <input type="color" name="c" value="#4f46e5" style="width:100%;height:42px;margin-top:4px;border:1px solid var(--line);border-radius:10px;padding:2px">
+          </label>
+          <label class="field">Boutique en ligne
+            <span class="hint">Laissez vide si la boutique n'a pas de site.</span>
+            <input type="url" name="s" placeholder="https://maboutique.com">
+          </label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>2. Réseaux sociaux</h2>
+        <p class="hint" style="color:var(--muted);font-size:.85rem;margin-top:-6px">Indiquez seulement ceux que la boutique utilise : identifiant (<code>@maboutique</code>) ou lien complet.</p>
+        <div class="social-grid" id="socialGrid"></div>
+      </section>
+
+      <section class="panel">
+        <h2>3. Contact (facultatif)</h2>
+        <div class="row">
+          <label class="field">Téléphone
+            <input type="tel" name="p" placeholder="0555 12 34 56">
+          </label>
+          <label class="field">Adresse
+            <input type="text" name="a" maxlength="120" placeholder="12 rue Didouche Mourad, Alger">
+          </label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <details>
+          <summary>Réglages avancés</summary>
+          <label class="field">Adresse de la page boutique
+            <span class="hint">Le lien du QR code pointe vers cette page. Elle est remplie automatiquement quand le site est en ligne (ex. GitHub Pages).</span>
+            <input type="url" name="base" id="baseUrl" placeholder="https://monsite.github.io/qr-link/shop.html">
+          </label>
+          <label class="field"><input type="checkbox" id="embedLogo"> Intégrer le logo importé directement dans le lien
+            <span class="hint">Pratique si vous ne pouvez pas héberger le logo, mais le QR code devient beaucoup plus dense (à imprimer en 6 cm minimum).</span>
+          </label>
+          <label class="field"><input type="checkbox" id="logoInQr" checked> Afficher le logo au centre du QR code</label>
+          <label class="field">Couleur du QR code
+            <input type="color" id="qrColor" value="#000000" style="width:80px;height:38px;margin-top:4px;border:1px solid var(--line);border-radius:8px;padding:2px">
+          </label>
+        </details>
+      </section>
+
+      <section class="panel">
+        <h2>Mes boutiques enregistrées</h2>
+        <div class="btn-row" style="margin-top:0">
+          <button type="button" class="btn primary" id="saveBtn">💾 Enregistrer cette boutique</button>
+          <button type="button" class="btn" id="newBtn">＋ Nouvelle boutique</button>
+        </div>
+        <ul class="saved-list" id="savedList" style="margin-top:10px"></ul>
+        <p class="hint" style="color:var(--muted);font-size:.8rem">Enregistré uniquement dans ce navigateur.</p>
+      </section>
+    </form>
+
+    <!-- ============ Résultat ============ -->
+    <aside>
+      <section class="panel qr-box">
+        <h2>QR code</h2>
+        <canvas id="qrCanvas" width="600" height="600"></canvas>
+        <div id="qrNotice"></div>
+        <div class="btn-row" style="justify-content:center">
+          <button type="button" class="btn primary" id="dlPng">⬇ PNG</button>
+          <button type="button" class="btn" id="dlSvg">⬇ SVG</button>
+          <button type="button" class="btn" id="copyLink">🔗 Copier le lien</button>
+          <a class="btn" id="openLink" target="_blank" rel="noopener">↗ Tester</a>
+        </div>
+        <div class="qr-meta" id="qrMeta"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Imprimer</h2>
+        <div class="row">
+          <label class="field">Taille du QR code
+            <select id="printSize">
+              <option value="3">3 cm</option>
+              <option value="4">4 cm</option>
+              <option value="5" selected>5 cm</option>
+              <option value="6">6 cm</option>
+              <option value="8">8 cm</option>
+              <option value="10">10 cm</option>
+              <option value="15">15 cm</option>
+            </select>
+          </label>
+          <label class="field">Nombre d'exemplaires
+            <input type="text" inputmode="numeric" id="printCount" value="6">
+          </label>
+        </div>
+        <label class="field"><input type="checkbox" id="printTitle" checked> Nom de la boutique au-dessus</label>
+        <label class="field">Texte sous le QR code
+          <input type="text" id="printText" value="Scannez-moi pour nous suivre !" maxlength="60">
+        </label>
+        <button type="button" class="btn primary" id="printBtn" style="width:100%">🖨️ Imprimer</button>
+      </section>
+
+      <section class="panel">
+        <h2>Aperçu de la page (après scan)</h2>
+        <div class="preview-wrap" id="preview"></div>
+      </section>
+    </aside>
+  </div>
+
+  <div id="print-area"></div>
+
+  <script src="vendor/qrcode.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

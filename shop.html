@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Boutique</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="shop-page" id="shop">
+    <p style="text-align:center;color:#888">Chargement…</p>
+  </main>
+
+  <script src="js/icons.js"></script>
+  <script src="js/common.js"></script>
+  <script>
+    (async function () {
+      const root = document.getElementById('shop');
+      const token = location.hash.slice(1) || new URLSearchParams(location.search).get('d') || '';
+      if (!token) {
+        root.innerHTML = '<div class="shop-error"><h2>Aucune boutique</h2><p>Ce lien ne contient pas de données de boutique. Créez votre QR code depuis le <a href="index.html">générateur</a>.</p></div>';
+        return;
+      }
+      try {
+        const data = await decodeShop(token);
+        document.title = data.n || 'Boutique';
+        if (data.c) {
+          const m = document.createElement('meta');
+          m.name = 'theme-color'; m.content = data.c;
+          document.head.appendChild(m);
+        }
+        root.innerHTML = renderShopCard(data);
+      } catch (e) {
+        root.innerHTML = '<div class="shop-error"><h2>Lien invalide</h2><p>Le QR code semble abîmé ou incomplet. Essayez de le scanner à nouveau.</p></div>';
+      }
+    })();
+  </script>
+</body>
+</html>
